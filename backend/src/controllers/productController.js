@@ -1,5 +1,4 @@
 const prisma = require("../config/prisma");
-const { Prisma } = require("@prisma/client");
 
 const allocateProductSku = async (tx) => {
   const rows = await tx.$queryRaw`
@@ -398,39 +397,39 @@ const createProductBulk = async (req, res) => {
       await prisma.$transaction(async (tx) => {
         const sku = await allocateProductSku(tx);
         const product = await tx.product.create({
-        data: {
-          sku,
-          name: group.name,
-          slug: finalSlug,
-          description: group.description,
-          price: group.price,
-          discountPrice: group.discountPrice,
-          stock: totalStock,
-          image: primaryImage,
-          fabric: group.fabric,
-          color: firstVariant.color,
-          occasion: group.occasion,
-          isTrending: group.isTrending,
-          isFeatured: group.isFeatured,
-          isOffer: group.isOffer,
-          categoryId: group.categoryId,
-        },
-      });
-
-      createdCount += 1;
-
-      if (group.variants.length > 0) {
-        await tx.productVariant.createMany({
-          data: group.variants.map((v, idx) => ({
-            productId: product.id,
-            color: v.color,
-            images: v.images || [],
-            stock: v.stock || 0,
-            sortOrder: idx,
-          })),
+          data: {
+            sku,
+            name: group.name,
+            slug: finalSlug,
+            description: group.description,
+            price: group.price,
+            discountPrice: group.discountPrice,
+            stock: totalStock,
+            image: primaryImage,
+            fabric: group.fabric,
+            color: firstVariant.color,
+            occasion: group.occasion,
+            isTrending: group.isTrending,
+            isFeatured: group.isFeatured,
+            isOffer: group.isOffer,
+            categoryId: group.categoryId,
+          },
         });
-        variantCount += group.variants.length;
-      }
+
+        createdCount += 1;
+
+        if (group.variants.length > 0) {
+          await tx.productVariant.createMany({
+            data: group.variants.map((v, idx) => ({
+              productId: product.id,
+              color: v.color,
+              images: v.images || [],
+              stock: v.stock || 0,
+              sortOrder: idx,
+            })),
+          });
+          variantCount += group.variants.length;
+        }
       });
     }
 
