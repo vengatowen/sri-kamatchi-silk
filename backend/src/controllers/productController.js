@@ -1,17 +1,4 @@
 const prisma = require("../config/prisma");
-
-const allocateProductSku = async (tx) => {
-  const rows = await tx.$queryRaw`
-    INSERT INTO "ProductSkuSequence" ("id", "nextValue")
-    VALUES ('product', 2)
-    ON CONFLICT ("id")
-    DO UPDATE SET "nextValue" = "ProductSkuSequence"."nextValue" + 1
-    RETURNING ("nextValue" - 1) AS "sequence"
-  `;
-
-  const sequence = Number(rows[0].sequence);
-  return `SKU-SKS-${String(sequence).padStart(3, "0")}`;
-};
 const {
   resolveProductImage,
   resolveProductImages,
@@ -31,32 +18,28 @@ const createProduct = async (req, res) => {
 
     const variantInput = Array.isArray(body.variants) ? body.variants : null;
     delete body.variants;
-    delete body.sku;
 
-    const full = await prisma.$transaction(async (tx) => {
-      const sku = await allocateProductSku(tx);
-      const product = await tx.product.create({
-        data: { ...body, sku },
+    const product = await prisma.product.create({
+      data: body,
+    });
+
+    if (variantInput && variantInput.length > 0) {
+      await prisma.productVariant.createMany({
+        data: variantInput.map((v, idx) => ({
+          productId: product.id,
+          color: String(v.color || "").trim() || `Color ${idx + 1}`,
+          images: resolveProductImages(
+            Array.isArray(v.images) ? v.images.join("|") : v.images || v.image || ""
+          ),
+          stock: parseInt(v.stock, 10) || 0,
+          sortOrder: idx,
+        })),
       });
+    }
 
-      if (variantInput && variantInput.length > 0) {
-        await tx.productVariant.createMany({
-          data: variantInput.map((v, idx) => ({
-            productId: product.id,
-            color: String(v.color || "").trim() || `Color ${idx + 1}`,
-            images: resolveProductImages(
-              Array.isArray(v.images) ? v.images.join("|") : v.images || v.image || ""
-            ),
-            stock: parseInt(v.stock, 10) || 0,
-            sortOrder: idx,
-          })),
-        });
-      }
-
-      return tx.product.findUnique({
-        where: { id: product.id },
-        include: { category: true, ...variantInclude },
-      });
+    const full = await prisma.product.findUnique({
+      where: { id: product.id },
+      include: { category: true, ...variantInclude },
     });
 
     res.status(201).json({
@@ -125,7 +108,6 @@ const getSingleProduct = async (req, res) => {
 const updateProduct = async (req, res) => {
   try {
     const body = { ...req.body };
-    delete body.sku;
     if (body.image) {
       body.image = resolveProductImage(body.image);
     }
@@ -394,43 +376,39 @@ const createProductBulk = async (req, res) => {
       const primaryImage =
         (firstVariant.images && firstVariant.images[0]) || null;
 
-      await prisma.$transaction(async (tx) => {
-        const sku = await allocateProductSku(tx);
-        const product = await tx.product.create({
-          data: {
-            sku,
-            name: group.name,
-            slug: finalSlug,
-            description: group.description,
-            price: group.price,
-            discountPrice: group.discountPrice,
-            stock: totalStock,
-            image: primaryImage,
-            fabric: group.fabric,
-            color: firstVariant.color,
-            occasion: group.occasion,
-            isTrending: group.isTrending,
-            isFeatured: group.isFeatured,
-            isOffer: group.isOffer,
-            categoryId: group.categoryId,
-          },
-        });
-
-        createdCount += 1;
-
-        if (group.variants.length > 0) {
-          await tx.productVariant.createMany({
-            data: group.variants.map((v, idx) => ({
-              productId: product.id,
-              color: v.color,
-              images: v.images || [],
-              stock: v.stock || 0,
-              sortOrder: idx,
-            })),
-          });
-          variantCount += group.variants.length;
-        }
+      const product = await prisma.product.create({
+        data: {
+          name: group.name,
+          slug: finalSlug,
+          description: group.description,
+          price: group.price,
+          discountPrice: group.discountPrice,
+          stock: totalStock,
+          image: primaryImage,
+          fabric: group.fabric,
+          color: firstVariant.color,
+          occasion: group.occasion,
+          isTrending: group.isTrending,
+          isFeatured: group.isFeatured,
+          isOffer: group.isOffer,
+          categoryId: group.categoryId,
+        },
       });
+
+      createdCount += 1;
+
+      if (group.variants.length > 0) {
+        await prisma.productVariant.createMany({
+          data: group.variants.map((v, idx) => ({
+            productId: product.id,
+            color: v.color,
+            images: v.images || [],
+            stock: v.stock || 0,
+            sortOrder: idx,
+          })),
+        });
+        variantCount += group.variants.length;
+      }
     }
 
     res.status(201).json({
