@@ -1,0 +1,112 @@
+name: Product SKU validation
+
+on:
+  pull_request:
+    paths:
+      - "backend/prisma/**"
+      - "backend/src/controllers/productController.js"
+      - ".github/workflows/product-sku-validation.yml"
+  push:
+    branches:
+      - feature/product-sku-safe-implementation
+    paths:
+      - "backend/prisma/**"
+      - "backend/src/controllers/productController.js"
+      - ".github/workflows/product-sku-validation.yml"
+
+jobs:
+  prisma-and-migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sku_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sku_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sku_test?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Prepare isolated product fixture
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public."Product" (
+            id TEXT PRIMARY KEY,
+            "createdAt" TIMESTAMPTZ NOT NULL
+          );
+          INSERT INTO public."Product" (id, "createdAt")
+          SELECT
+            'product-' || n,
+            TIMESTAMPTZ '2026-01-01 00:00:00+00' + (n || ' seconds')::interval
+          FROM generate_series(1, 54) AS n;
+          SQL
+      - name: Apply SKU migration to disposable PostgreSQL 17
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -f prisma/migrations/20261213090000_add_product_sku_sequence/migration.sql
+      - name: Verify backfill, immutability, and deleted-SKU non-reuse
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE
+            product_count INTEGER;
+            first_sku TEXT;
+            last_sku TEXT;
+            generated_sku TEXT;
+          BEGIN
+            SELECT COUNT(*), MIN(sku), MAX(sku)
+              INTO product_count, first_sku, last_sku
+              FROM public."Product";
+            IF product_count <> 54 OR first_sku <> 'SKU-SKS-001' OR last_sku <> 'SKU-SKS-054' THEN
+              RAISE EXCEPTION 'Backfill check failed: count %, first %, last %', product_count, first_sku, last_sku;
+            END IF;
+            IF (SELECT COUNT(DISTINCT sku) FROM public."Product") <> 54 THEN
+              RAISE EXCEPTION 'SKU uniqueness check failed';
+            END IF;
+            INSERT INTO public."Product" (id, "createdAt") VALUES ('temporary-product', NOW());
+            SELECT sku INTO generated_sku FROM public."Product" WHERE id = 'temporary-product';
+            IF generated_sku <> 'SKU-SKS-055' THEN
+              RAISE EXCEPTION 'Expected first generated SKU 055, got %', generated_sku;
+            END IF;
+            DELETE FROM public."Product" WHERE id = 'temporary-product';
+            INSERT INTO public."Product" (id, "createdAt") VALUES ('next-product', NOW());
+            SELECT sku INTO generated_sku FROM public."Product" WHERE id = 'next-product';
+            IF generated_sku <> 'SKU-SKS-056' THEN
+              RAISE EXCEPTION 'Deleted SKU was reused or sequence failed; expected 056, got %', generated_sku;
+            END IF;
+            BEGIN
+              UPDATE public."Product" SET sku = 'SKU-SKS-999' WHERE id = 'next-product';
+              RAISE EXCEPTION 'SKU immutability trigger did not reject an update';
+            EXCEPTION WHEN raise_exception THEN
+              IF SQLERRM = 'SKU immutability trigger did not reject an update' THEN
+                RAISE;
+              END IF;
+            END;
+          END $$;
+          SQL
+      - name: Verify concurrent inserts receive distinct SKUs
+        run: |
+          (PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"Product\" (id, \"createdAt\") VALUES ('concurrent-a', NOW())" &) 
+          (PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"Product\" (id, \"createdAt\") VALUES ('concurrent-b', NOW())" &) 
+          wait
+          PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT COUNT(DISTINCT sku) FROM public.\"Product\" WHERE id IN ('concurrent-a','concurrent-b')) <> 2 THEN RAISE EXCEPTION 'Concurrent SKU generation produced duplicates'; END IF; END \$\$;"
