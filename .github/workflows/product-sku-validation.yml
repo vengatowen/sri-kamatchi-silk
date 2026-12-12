@@ -106,7 +106,10 @@ jobs:
           SQL
       - name: Verify concurrent inserts receive distinct SKUs
         run: |
-          (PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"Product\" (id, \"createdAt\") VALUES ('concurrent-a', NOW())" &) 
-          (PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"Product\" (id, \"createdAt\") VALUES ('concurrent-b', NOW())" &) 
-          wait
+          PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"Product\" (id, \"createdAt\") VALUES ('concurrent-a', NOW())" &
+          pid_a=$!
+          PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.\"Product\" (id, \"createdAt\") VALUES ('concurrent-b', NOW())" &
+          pid_b=$!
+          wait "$pid_a"
+          wait "$pid_b"
           PGPASSWORD=postgres psql -h localhost -U postgres -d sku_test -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT COUNT(DISTINCT sku) FROM public.\"Product\" WHERE id IN ('concurrent-a','concurrent-b')) <> 2 THEN RAISE EXCEPTION 'Concurrent SKU generation produced duplicates'; END IF; END \$\$;"
