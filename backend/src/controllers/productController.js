@@ -11,6 +11,8 @@ const variantInclude = {
 const createProduct = async (req, res) => {
   try {
     const body = { ...req.body };
+    // SKU is database-generated and permanent; never accept client-supplied values.
+    delete body.sku;
 
     if (body.image) {
       body.image = resolveProductImage(body.image);
@@ -108,6 +110,8 @@ const getSingleProduct = async (req, res) => {
 const updateProduct = async (req, res) => {
   try {
     const body = { ...req.body };
+    // SKU is immutable after creation; ignore attempted client-side changes.
+    delete body.sku;
     if (body.image) {
       body.image = resolveProductImage(body.image);
     }
