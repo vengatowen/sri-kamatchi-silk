@@ -22,7 +22,7 @@ WITH numbered_products AS (
     FROM public."Product"
 )
 UPDATE public."Product" AS product
-SET "sku" = 'SKU-SKS-' || LPAD(numbered_products.sequence_number::TEXT, 3, '0')
+SET "sku" = 'SKU-SKS-' || LPAD(numbered_products.sequence_number::TEXT, GREATEST(3, LENGTH(numbered_products.sequence_number::TEXT)), '0')
 FROM numbered_products
 WHERE product."id" = numbered_products."id";
 
@@ -37,7 +37,7 @@ FROM public."Product";
 ALTER TABLE public."Product"
     ALTER COLUMN "sku"
     SET DEFAULT (
-        'SKU-SKS-' || LPAD(nextval('public.product_sku_seq'::regclass)::TEXT, 3, '0')
+        'SKU-SKS-' || LPAD(nextval('public.product_sku_seq'::regclass)::TEXT, GREATEST(3, LENGTH(nextval('public.product_sku_seq'::regclass)::TEXT)), '0')
     );
 
 ALTER TABLE public."Product"
