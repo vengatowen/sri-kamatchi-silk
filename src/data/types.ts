@@ -8,6 +8,7 @@ export interface ProductVariant {
 
 export interface Product {
   id: string;
+  sku?: string;
   name: string;
   slug: string;
   price: number;
