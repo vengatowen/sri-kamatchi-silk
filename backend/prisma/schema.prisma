@@ -39,6 +39,7 @@ model Category {
 
 model Product {
   id              String      @id @default(uuid())
+  sku             String      @unique
 
   name            String
   slug            String      @unique
@@ -236,4 +237,8 @@ model Wishlist {
   createdAt DateTime @default(now())
 
   @@unique([userId, productId])
+}
+model ProductSkuSequence {
+  id        String @id
+  nextValue Int
 }
