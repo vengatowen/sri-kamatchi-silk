@@ -39,7 +39,7 @@ model Category {
 
 model Product {
   id              String      @id @default(uuid())
-  sku             String      @unique @default(dbgenerated("('SKU-SKS-'::text || lpad(nextval('public.product_sku_seq'::regclass)::text, greatest(3, length(nextval('public.product_sku_seq'::regclass)::text)), '0'::text))"))
+  sku             String      @unique @default(dbgenerated("public.next_product_sku()"))
 
   name            String
   slug            String      @unique
