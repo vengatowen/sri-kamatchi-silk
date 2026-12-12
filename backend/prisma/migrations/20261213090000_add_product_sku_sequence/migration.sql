@@ -51,14 +51,14 @@ ALTER TABLE public."Product"
 CREATE OR REPLACE FUNCTION public.prevent_product_sku_change()
 RETURNS TRIGGER
 LANGUAGE plpgsql
-AS $
+AS $sku$
 BEGIN
     IF NEW."sku" IS DISTINCT FROM OLD."sku" THEN
         RAISE EXCEPTION 'Product SKU is permanent and cannot be changed';
     END IF;
     RETURN NEW;
 END;
-$;
+$sku$;
 
 CREATE TRIGGER "Product_sku_immutable"
 BEFORE UPDATE OF "sku" ON public."Product"
