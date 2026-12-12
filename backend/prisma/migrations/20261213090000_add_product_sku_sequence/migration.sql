@@ -34,11 +34,26 @@ SELECT setval(
 )
 FROM public."Product";
 
+-- Generate one sequence value per product and retain all digits above 999.
+CREATE OR REPLACE FUNCTION public.next_product_sku()
+RETURNS TEXT
+LANGUAGE plpgsql
+AS $sku$
+DECLARE
+    sequence_value BIGINT;
+BEGIN
+    sequence_value := nextval('public.product_sku_seq'::regclass);
+    RETURN 'SKU-SKS-' || LPAD(
+        sequence_value::TEXT,
+        GREATEST(3, LENGTH(sequence_value::TEXT)),
+        '0'
+    );
+END;
+$sku$;
+
 ALTER TABLE public."Product"
     ALTER COLUMN "sku"
-    SET DEFAULT (
-        'SKU-SKS-' || LPAD(nextval('public.product_sku_seq'::regclass)::TEXT, GREATEST(3, LENGTH(nextval('public.product_sku_seq'::regclass)::TEXT)), '0')
-    );
+    SET DEFAULT public.next_product_sku();
 
 ALTER TABLE public."Product"
     ALTER COLUMN "sku" SET NOT NULL;
