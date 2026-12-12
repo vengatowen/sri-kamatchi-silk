@@ -46,4 +46,23 @@ ALTER TABLE public."Product"
 ALTER TABLE public."Product"
     ADD CONSTRAINT "Product_sku_key" UNIQUE ("sku");
 
+
+-- Enforce SKU permanence even if a future code path attempts to update it.
+CREATE OR REPLACE FUNCTION public.prevent_product_sku_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $
+BEGIN
+    IF NEW."sku" IS DISTINCT FROM OLD."sku" THEN
+        RAISE EXCEPTION 'Product SKU is permanent and cannot be changed';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER "Product_sku_immutable"
+BEFORE UPDATE OF "sku" ON public."Product"
+FOR EACH ROW
+EXECUTE FUNCTION public.prevent_product_sku_change();
+
 COMMIT;
