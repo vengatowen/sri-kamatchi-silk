@@ -97,6 +97,7 @@ function AdminProducts() {
       const img = p.image?.startsWith("http") ? p.image : p.image ? `${API_BASE}${p.image}` : "https://placehold.co/600x800/fafaf9/78350f?text=Sri+Kamatchi+Silk";
       return {
         id: p.id,
+        sku: p.sku || "",
         slug: p.slug,
         name: p.name,
         price: p.price,
@@ -125,9 +126,12 @@ function AdminProducts() {
 
   const filtered = useMemo(() => {
     return mappedProducts.filter((p) => {
+      const q = search.toLowerCase();
       const matchSearch =
-        p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.description.toLowerCase().includes(search.toLowerCase());
+        (p.sku || "").toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        (p.fabric || "").toLowerCase().includes(q);
       const matchSub = subFilter === "All" || p.subcategory === subFilter;
       return matchSearch && matchSub;
     });
@@ -359,7 +363,7 @@ function AdminProducts() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search catalog by saree name, fabric..."
+            placeholder="Search catalog by SKU, saree name, fabric..."
             className="w-full rounded-xl border border-[#e8dfd8] bg-[#fbfaf7] py-2.5 pl-10 pr-4 text-sm text-[#2c2623] outline-none focus:border-[#d4af37]"
           />
         </div>
@@ -387,6 +391,7 @@ function AdminProducts() {
             <thead>
               <tr className="border-b border-[#e8dfd8] text-[#6e5d53] uppercase tracking-wider font-semibold">
                 <th className="py-3.5 px-4">Saree</th>
+                <th className="py-3.5 px-4">SKU</th>
                 <th className="py-3.5 px-4">Category</th>
                 <th className="py-3.5 px-4">Pricing</th>
                 <th className="py-3.5 px-4">Stock</th>
@@ -398,7 +403,7 @@ function AdminProducts() {
             <tbody className="divide-y divide-[#f3ede8] font-medium text-[#2c2623]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#6e5d53]">
+                  <td colSpan={8} className="py-12 text-center text-sm text-[#6e5d53]">
                     <div className="flex items-center justify-center gap-2">
                       <Loader2 size={16} className="animate-spin text-[#3a1d13]" />
                       <span>Fetching boutique catalog...</span>
@@ -407,7 +412,7 @@ function AdminProducts() {
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#6e5d53]">
+                  <td colSpan={8} className="py-12 text-center text-sm text-[#6e5d53]">
                     No sarees match your query. Adjust search or select another category filter.
                   </td>
                 </tr>
@@ -440,6 +445,15 @@ function AdminProducts() {
                             </p>
                           </div>
                         </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        {p.sku ? (
+                          <span className="inline-block rounded bg-[#f3ede8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#3a1d13] whitespace-nowrap">
+                            {p.sku}
+                          </span>
+                        ) : (
+                          <span className="text-[#6e5d53]">—</span>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-xs font-semibold">{p.subcategory}</td>
                       <td className="py-3 px-4">
@@ -533,11 +547,18 @@ function AdminProducts() {
             <h3 className="font-display text-2xl font-bold text-[#2c2623]">
               {editingProduct ? "Modify Saree Specifications" : "Weave & Publish Saree"}
             </h3>
-            <p className="text-xs text-[#6e5d53] mt-1 border-b border-[#f3ede8] pb-4">
-              {editingProduct
-                ? `Editing catalog item: ${editingProduct.name}`
-                : "Fill details to catalog a new handloom creation."}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2 border-b border-[#f3ede8] pb-4 text-xs text-[#6e5d53]">
+              <span>
+                {editingProduct
+                  ? `Editing catalog item: ${editingProduct.name}`
+                  : "Fill details to catalog a new handloom creation."}
+              </span>
+              {editingProduct?.sku && (
+                <span className="rounded bg-[#f3ede8] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#3a1d13]">
+                  {editingProduct.sku}
+                </span>
+              )}
+            </div>
 
             <form onSubmit={handleSave} className="mt-6 space-y-5 text-sm text-[#2c2623]">
               {/* Image Upload Input */}

@@ -2128,6 +2128,11 @@ function AdminSettings() {
                             const next = e.target.checked ? [...current, String(product.id)] : current.filter((id: string) => id !== String(product.id));
                             setHomeSettings({ ...homeSettings, sectionContent: { ...(homeSettings.sectionContent || {}), [field]: next } });
                           }} />
+                          {product.sku && (
+                            <span className="shrink-0 rounded bg-[#f3ede8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#3a1d13]">
+                              {product.sku}
+                            </span>
+                          )}
                           <span>{product.name}</span>
                           <span className="ml-auto text-muted-foreground">{product.category?.name || product.categoryName || ""}</span>
                         </label>)}

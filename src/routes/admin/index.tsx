@@ -357,7 +357,14 @@ function AdminDashboard() {
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <p className="truncate text-xs font-semibold text-[#2c2623]">{p.name}</p>
+                    <p className="truncate text-xs font-semibold text-[#2c2623]">
+                      {p.sku && (
+                        <span className="mr-1.5 rounded bg-[#f3ede8] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#3a1d13]">
+                          {p.sku}
+                        </span>
+                      )}
+                      {p.name}
+                    </p>
                     <p className="text-[10px] text-amber-700 font-medium">
                       Only {p.stock} pieces left in loom
                     </p>
